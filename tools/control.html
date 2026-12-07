@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pump gateway: demo control panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#10151b; --card:#18202a; --ink:#e6edf3; --dim:#8b98a5; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --line:#2b3643; --acc:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif; height:100vh; display:grid; grid-template-columns:27rem 1fr; }
+  aside { overflow:auto; padding:.8rem; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:.7rem; }
+  h1 { font-size:1.05rem; margin:0; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.6rem .8rem; }
+  h2 { font-size:.75rem; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:0 0 .5rem; font-weight:600; }
+  .btns { display:flex; flex-wrap:wrap; gap:.4rem; }
+  button { background:var(--acc); color:#06121f; border:0; border-radius:6px; padding:.4rem .7rem; font:inherit; font-weight:600; cursor:pointer; }
+  button.bad { background:var(--bad); color:#fff; } button.ok { background:var(--ok); color:#06121f; } button.warn { background:var(--warn); color:#1a1200; }
+  button.dim { background:#2b3643; color:var(--ink); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .line { display:flex; gap:.4rem; margin-top:.4rem; }
+  input { flex:1; min-width:0; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; font:inherit; }
+  small { color:var(--dim); display:block; margin-top:.3rem; }
+  #out { background:#0a0e13; border:1px solid var(--line); border-radius:8px; padding:.5rem; white-space:pre-wrap; font:12px/1.4 ui-monospace, monospace; min-height:9rem; max-height:16rem; overflow:auto; }
+  iframe { width:100%; height:100%; border:0; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Demo control panel</h1>
+  <section><h2>Motor</h2>
+    <div class="btns">
+      <button class="ok" data-c="motor start">Start</button>
+      <button class="warn" data-c="motor stop">Stop</button>
+      <button class="dim" data-c="motor reset">Reset (after a trip)</button>
+      <button class="dim" data-c="status">Status</button>
+      <button class="dim" data-c="motor log 10">Event log</button>
+    </div>
+  </section>
+  <section><h2>Inject a fault (start the motor first)</h2>
+    <div class="btns">
+      <button class="bad" data-c="fault overvoltage">Over-voltage</button>
+      <button class="bad" data-c="fault undervoltage">Under-voltage</button>
+      <button class="bad" data-c="fault phaseloss">Phase loss</button>
+      <button class="bad" data-c="fault dryrun">Dry run</button>
+      <button class="bad" data-c="fault overload">Overload</button>
+      <button class="bad" data-c="fault currentimbalance">Current imbalance</button>
+      <button class="bad" data-c="fault welded">Welded contactor</button>
+      <button class="ok" data-c="fault normal">Clear faults</button>
+    </div>
+    <small>Each acts on the simulated ADC inputs the firmware measures; it trips after its delay (1 to 5 s; overload takes longer). Clear faults, then Reset.</small>
+  </section>
+  <section><h2>SMS (from the admin phone)</h2>
+    <div class="btns"><button data-c="sms STATUS">STATUS</button><button data-c="sms START">START</button><button data-c="sms STOP">STOP</button>
+      <button class="dim" data-c="stranger STATUS">From a stranger</button></div>
+    <div class="line"><input id="sms" value="SET motor.flc 120"><button data-i="sms" data-p="sms ">Send</button></div>
+  </section>
+  <section><h2>Phone call (IVRS)</h2>
+    <div class="btns"><button data-c="call">Call</button><button data-c="keys 4821#">PIN 4821#</button>
+      <button data-c="key 3">Key 3</button><button class="dim" data-c="hangup">Hang up</button></div>
+  </section>
+  <section><h2>Bluetooth (phone to the board)</h2>
+    <div class="line"><input id="ble" value="STATUS"><button data-i="ble" data-p="ble ">Write</button></div>
+  </section>
+  <section><h2>Signed MQTT command</h2>
+    <div class="line"><input id="cmd" value="GET motor.flc"><button data-i="cmd" data-p="cmd ">Send</button></div>
+  </section>
+  <section><h2>LoRa nodes</h2>
+    <div class="line"><input id="node" value="13" style="max-width:4rem"><button class="warn" data-i="node" data-p="lora off ">Node off</button><button class="ok" data-i="node" data-p="lora on ">Node on</button></div>
+  </section>
+  <section><h2>Firmware console</h2>
+    <div class="line"><input id="con" value="motor"><button data-i="con" data-p="console ">Run</button></div>
+  </section>
+  <section><h2>Answer</h2><div id="out">Ready.</div></section>
+</aside>
+<iframe src="dashboard.html?auto=1&url=ws://127.0.0.1:9001&imei=866000000000017" title="dashboard"></iframe>
+<script>
+"use strict";
+const out = document.getElementById("out");
+async function run(cmd, btn) {
+  if (btn) btn.disabled = true;
+  out.textContent += "\n> " + cmd + "\n(waiting ...)";
+  try {
+    const r = await fetch("/api", { method: "POST", body: JSON.stringify({ cmd }) });
+    const j = await r.json();
+    out.textContent = out.textContent.replace(/\(waiting \.\.\.\)$/, j.out || "(no output)");
+  } catch (e) { out.textContent = out.textContent.replace(/\(waiting \.\.\.\)$/, "error: " + e); }
+  out.scrollTop = out.scrollHeight;
+  if (btn) btn.disabled = false;
+}
+document.querySelectorAll("button[data-c]").forEach((b) => b.onclick = () => run(b.dataset.c, b));
+document.querySelectorAll("button[data-i]").forEach((b) => b.onclick = () => run(b.dataset.p + document.getElementById(b.dataset.i).value, b));
+</script>
+</body>
+</html>

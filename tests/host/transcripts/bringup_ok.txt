@@ -1,0 +1,64 @@
+# Full bring-up on a healthy module. Reply formats follow the Quectel EC200U AT manual.
+# '>' = the firmware must send this command next; '<' = what the module answers; '~ N' = wait N ms;
+# '?' = check a field of the modem status; '=' = check the state.
+% apn internet
+~ 4000
+> AT
+< OK
+> ATE0
+< ATE0
+< OK
+> AT+CMEE=1
+< OK
+> AT+IFC=2,2
+< OK
+> AT+GSN
+< 866000000000017
+< OK
+> AT+CGMR
+< EC200UCNAAR03A15M08
+< OK
+> AT+CPIN?
+< +CPIN: READY
+< OK
+> AT+QCCID
+< +QCCID: 8991000000000000001F
+< OK
+> AT+CIMI
+< 404450123456789
+< OK
+> AT+CEREG?
+< +CEREG: 0,1
+< OK
+> AT+CREG?
+< +CREG: 0,0
+< OK
+> AT+CSQ
+< +CSQ: 23,99
+< OK
+> AT+COPS?
+< +COPS: 0,0,"TEST OPERATOR",7
+< OK
+> AT+CGATT?
+< +CGATT: 1
+< OK
+> AT+QICSGP=1,1,"internet","","",0
+< OK
+> AT+QIACT?
+< OK
+> AT+QIACT=1
+~ 1500
+< OK
+> AT+QIACT?
+< +QIACT: 1,1,1,"10.64.12.34"
+< OK
+~ 100
+= online
+? imei=866000000000017
+? imsi=404450123456789
+? iccid=8991000000000000001F
+? oper=TEST OPERATOR
+? ip=10.64.12.34
+? fw=EC200UCNAAR03A15M08
+? csq=23
+? act=7

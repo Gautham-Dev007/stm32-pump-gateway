@@ -1,0 +1,22 @@
+% apn internet
+~ 4000
+> AT
+< OK
+> ATE0
+< OK
+> AT+CMEE=1
+< OK
+> AT+IFC=2,2
+< OK
+> AT+GSN
+< 866000000000017
+< OK
+> AT+CGMR
+< X1
+< OK
+> AT+CPIN?
+< +CPIN: SIM PIN
+< OK
+~ 100
+= back-off
+? failure=SIM is PIN locked

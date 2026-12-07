@@ -1,0 +1,18 @@
+include $ORIGIN/models/STM32G0B1_EXTI.cs
+include $ORIGIN/models/STM32G0B1_RCC.cs
+include $ORIGIN/models/STM32G0B1_DMA.cs
+include $ORIGIN/models/STM32G0B1_ADC.cs
+include $ORIGIN/models/AT24C64_WP.cs
+include $ORIGIN/models/STM32G0_BasicTimer.cs
+include $ORIGIN/models/PumpContactors.cs
+include $ORIGIN/models/EC200UPower.cs
+include $ORIGIN/models/SX1262.cs
+include $ORIGIN/models/ESP32Pins.cs
+
+$name?="g0b1"
+mach create $name
+machine LoadPlatformDescription $ORIGIN/stm32g0b1.repl
+
+sysbus WriteWord 0x1FFF75AA 1654
+sysbus WriteWord 0x1FFF75A8 1037
+sysbus WriteWord 0x1FFF75CA 1379

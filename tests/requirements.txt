@@ -1,0 +1,2 @@
+pymodbus==3.16.3
+paho-mqtt==2.2.0

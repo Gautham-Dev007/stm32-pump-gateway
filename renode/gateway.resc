@@ -1,0 +1,20 @@
+$name?="gateway"
+$bin?=$ORIGIN/../cubemx/gateway/Release/gateway.elf
+include $ORIGIN/g0b1_board.resc
+emulation CreateServerSocketTerminal 34567 "console" false
+connector Connect sysbus.usart2 console
+# RS-485 on TCP port 34568: a Modbus master/slave (pymodbus) connects here.
+emulation CreateServerSocketTerminal 34568 "rs485" false
+connector Connect sysbus.usart3 rs485
+# EC200U modem UART on TCP port 34569: the Python emulator (tools/ec200u_emu.py) connects here.
+emulation CreateServerSocketTerminal 34569 "modem" false
+connector Connect sysbus.usart1 modem
+# ESP32 (ESP-AT) UART on TCP port 34570: the Python emulator (tools/esp_at_emu.py) connects here.
+emulation CreateServerSocketTerminal 34570 "esp" false
+connector Connect sysbus.usart6 esp
+macro reset
+"""
+    sysbus LoadELF $bin
+"""
+runMacro $reset
+logLevel 2

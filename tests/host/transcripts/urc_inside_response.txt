@@ -1,0 +1,70 @@
+# Unsolicited lines arrive in the middle of a command's answer and while the modem is idle.
+% apn internet
+~ 4000
+> AT
+< OK
+> ATE0
+< OK
+> AT+CMEE=1
+< OK
+> AT+IFC=2,2
+< OK
+> AT+GSN
+< 866000000000017
+< OK
+> AT+CGMR
+< X1
+< OK
+> AT+CPIN?
+< +CPIN: READY
+< OK
+> AT+QCCID
+< +QCCID: 8991000000000000001F
+< +CEREG: 2
+< OK
+> AT+CIMI
+< 404450123456789
+< OK
+> AT+CEREG?
+< +CEREG: 0,1
+< OK
+> AT+CREG?
+< +CREG: 0,1
+< OK
+> AT+CSQ
+< +CSQ: 17,99
+< OK
+> AT+COPS?
+< +COPS: 0,0,"OP",7
+< OK
+> AT+CGATT?
+< +CGATT: 1
+< OK
+> AT+QICSGP=1,1,"internet","","",0
+< OK
+> AT+QIACT?
+< +QIACT: 1,1,1,"10.9.9.9"
+< OK
+~ 100
+= online
+? ip=10.9.9.9
+? csq=17
+# the context is dropped by the network: URC, then the modem re-checks and re-activates it
+< +QIURC: "pdpdeact",1
+> AT+QIDEACT=1
+< OK
+> AT+CGATT?
+< +CGATT: 1
+< OK
+> AT+QICSGP=1,1,"internet","","",0
+< OK
+> AT+QIACT?
+< OK
+> AT+QIACT=1
+< OK
+> AT+QIACT?
+< +QIACT: 1,1,1,"10.9.9.10"
+< OK
+~ 100
+= online
+? ip=10.9.9.10

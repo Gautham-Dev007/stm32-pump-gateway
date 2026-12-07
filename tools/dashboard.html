@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pump gateway dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#10151b; --card:#18202a; --ink:#e6edf3; --dim:#8b98a5; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --line:#2b3643; --acc:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.8rem 1rem; border-bottom:1px solid var(--line); }
+  header h1 { font-size:1.05rem; margin:0 1rem 0 0; }
+  input { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; font:inherit; }
+  input#url { width:20rem; max-width:90vw; } input#imei { width:11rem; }
+  button { background:var(--acc); color:#06121f; border:0; border-radius:6px; padding:.4rem .9rem; font:inherit; font-weight:600; cursor:pointer; }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:.8rem; padding:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.8rem 1rem; }
+  .card h2 { font-size:.8rem; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:0 0 .5rem; font-weight:600; }
+  .big { font-size:2rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .row { display:flex; justify-content:space-between; gap:1rem; font-variant-numeric:tabular-nums; }
+  .dim { color:var(--dim); } .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .wide { grid-column:1 / -1; }
+  canvas { width:100%; height:9rem; display:block; }
+  ul { list-style:none; margin:0; padding:0; max-height:11rem; overflow:auto; font-size:.9rem; }
+  li { padding:.15rem 0; border-bottom:1px solid var(--line); }
+  #conn { font-size:.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pump gateway</h1>
+  <input id="url" value="wss://broker.hivemq.com:8884/mqtt" aria-label="broker WebSocket URL">
+  <input id="imei" value="866000000000017" aria-label="IMEI">
+  <button id="go">Connect</button>
+  <span id="conn" class="dim">not connected</span>
+</header>
+<main>
+  <section class="card"><h2>Device</h2>
+    <div class="big" id="devstate">-</div>
+    <div class="row"><span class="dim">firmware</span><span id="fw">-</span></div>
+    <div class="row"><span class="dim">operator / signal</span><span id="oper">-</span></div>
+    <div class="row"><span class="dim">address</span><span id="ip">-</span></div>
+    <div class="row"><span class="dim">last status</span><span id="statusts">-</span></div>
+  </section>
+  <section class="card"><h2>Motor</h2>
+    <div class="big" id="mstate">-</div>
+    <div class="row"><span class="dim">thermal used</span><span id="th">-</span></div>
+    <div class="row"><span class="dim">relays (main / star / delta)</span><span id="rly">-</span></div>
+    <div class="row"><span class="dim">uptime</span><span id="up">-</span></div>
+  </section>
+  <section class="card"><h2>Supply (line to line)</h2>
+    <div class="row"><span>L1-L2</span><b id="v0">-</b></div>
+    <div class="row"><span>L2-L3</span><b id="v1">-</b></div>
+    <div class="row"><span>L3-L1</span><b id="v2">-</b></div>
+    <div class="row"><span class="dim">frequency</span><span id="f">-</span></div>
+  </section>
+  <section class="card"><h2>Line current</h2>
+    <div class="row"><span>L1</span><b id="i0">-</b></div>
+    <div class="row"><span>L2</span><b id="i1">-</b></div>
+    <div class="row"><span>L3</span><b id="i2">-</b></div>
+    <div class="row"><span class="dim">last packet</span><span id="telets">-</span></div>
+  </section>
+  <section class="card wide"><h2>Current history (A)</h2><canvas id="chart" width="900" height="180"></canvas></section>
+  <section class="card"><h2>Events</h2><ul id="events"></ul></section>
+  <section class="card"><h2>Command answers</h2><ul id="resp"></ul></section>
+</main>
+<script>
+"use strict";
+/* A small MQTT 3.1.1 client over WebSocket: CONNECT, SUBSCRIBE, PUBLISH received (QoS 0/1), PINGREQ. Read only: the dashboard
+   never sends a command (that needs the device key, which must not be in a web page). */
+function enc(s) { const b = new TextEncoder().encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+function lenBytes(n) { const o = []; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; o.push(d); } while (n); return o; }
+function pkt(type, flags, body) { return new Uint8Array([(type << 4) | flags, ...lenBytes(body.length), ...body]); }
+class Mqtt {
+  constructor(url, onMsg, onState) { this.url = url; this.onMsg = onMsg; this.onState = onState; this.buf = []; this.id = 1; }
+  open(topics) {
+    this.ws = new WebSocket(this.url, "mqtt"); this.ws.binaryType = "arraybuffer";
+    this.ws.onopen = () => {
+      const cid = "dash-" + Math.random().toString(16).slice(2, 10);
+      this.ws.send(pkt(1, 0, [...enc("MQTT"), 4, 2, 0, 60, ...enc(cid)]));
+      this.topics = topics;
+    };
+    this.ws.onmessage = (e) => { this.buf.push(...new Uint8Array(e.data)); this.parse(); };
+    this.ws.onclose = () => { clearInterval(this.ping); this.onState("closed"); };
+    this.ws.onerror = () => this.onState("error");
+  }
+  parse() {
+    for (;;) {
+      if (this.buf.length < 2) return;
+      let n = 0, mul = 1, i = 1, d;
+      do { if (i >= this.buf.length) return; d = this.buf[i++]; n += (d & 127) * mul; mul *= 128; } while (d & 128);
+      if (this.buf.length < i + n) return;
+      const type = this.buf[0] >> 4, flags = this.buf[0] & 15, body = this.buf.splice(0, i + n).slice(i);
+      if (type === 2) {                                   // CONNACK
+        if (body[1] !== 0) { this.onState("refused " + body[1]); return; }
+        this.onState("connected");
+        const payload = this.topics.flatMap((t) => [...enc(t), 0]);
+        this.ws.send(pkt(8, 2, [this.id >> 8, this.id & 255, ...payload])); this.id++;
+        this.ping = setInterval(() => this.ws.send(pkt(12, 0, [])), 30000);
+      } else if (type === 3) {                            // PUBLISH
+        const tl = (body[0] << 8) | body[1], topic = new TextDecoder().decode(new Uint8Array(body.slice(2, 2 + tl)));
+        let p = 2 + tl; const qos = (flags >> 1) & 3;
+        if (qos) { const pid = [body[p], body[p + 1]]; p += 2; if (qos === 1) this.ws.send(pkt(4, 0, pid)); }
+        this.onMsg(topic, new TextDecoder().decode(new Uint8Array(body.slice(p))), !!(flags & 1));
+      }
+    }
+  }
+}
+const $ = (id) => document.getElementById(id);
+const hist = [];     // [t, i1, i2, i3]
+function put(id, v) { $(id).textContent = v; }
+function draw() {
+  const c = $("chart"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#2b3643"; g.fillStyle = "#8b98a5"; g.font = "11px sans-serif";
+  const max = Math.max(1, ...hist.flatMap((h) => h.slice(1))) * 1.15;
+  for (let k = 0; k <= 4; k++) { const y = H - 14 - (H - 24) * k / 4; g.beginPath(); g.moveTo(34, y); g.lineTo(W, y); g.stroke(); g.fillText((max * k / 4).toFixed(1), 2, y + 4); }
+  ["#58a6ff", "#3fb950", "#d29922"].forEach((col, ph) => {
+    g.strokeStyle = col; g.beginPath();
+    hist.forEach((h, n) => { const x = 36 + (W - 40) * (hist.length < 2 ? 1 : n / (hist.length - 1)), y = H - 14 - (H - 24) * h[ph + 1] / max; n ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  });
+}
+function addLi(id, text, cls) { const li = document.createElement("li"); li.textContent = text; if (cls) li.className = cls; const ul = $(id); ul.prepend(li); while (ul.children.length > 40) ul.lastChild.remove(); }
+function onMsg(topic, text, retained) {
+  const kind = topic.split("/").slice(2).join("/");
+  let j; try { j = JSON.parse(text); } catch (e) { j = null; }
+  if (kind === "status" && j) {
+    const on = j.state === "online";
+    put("devstate", on ? "online" : "offline"); $("devstate").className = "big " + (on ? "ok" : "bad");
+    if (on) { put("fw", j.fw); put("oper", j.oper + " / CSQ " + j.csq); put("ip", j.ip); put("statusts", j.ts); }
+    else put("statusts", "went offline (will message)" + (retained ? ", retained" : ""));
+  } else if (kind === "telemetry" && j) {
+    if (j.t !== undefined) j = { ts: j.t, st: ["IDLE", "STARTING", "RUNNING", "STOPPING", "TRIPPED", "LOCKOUT"][j.s] || "?", th: j.h, v: j.v, i: j.i, f: j.f, rly: j.r, up: "-" };   // compact format of the IoT profile
+    put("mstate", j.st); $("mstate").className = "big " + (j.st === "RUNNING" ? "ok" : /TRIP|LOCK/.test(j.st) ? "bad" : "");
+    put("th", j.th + " %"); put("rly", [1, 2, 4].map((m) => (j.rly & m ? "on" : "off")).join(" / ")); put("up", j.up + " s");
+    j.v.forEach((v, n) => put("v" + n, v.toFixed(1) + " V")); j.i.forEach((v, n) => put("i" + n, v.toFixed(2) + " A")); put("f", j.f.toFixed(2) + " Hz");
+    put("telets", j.ts); hist.push([Date.now(), ...j.i]); if (hist.length > 120) hist.shift(); draw();
+  } else if (kind === "events" && j) {
+    addLi("events", j.ts + "  " + j.event + (j.cause !== "none" ? " (" + j.cause + ")" : "") + "  " + j.state + ", " + j.v.toFixed(0) + " V, " + j.i.toFixed(1) + " A", /trip|lockout/.test(j.event) ? "bad" : "");
+  } else if (kind === "cmd/resp") {
+    addLi("resp", text, /ERR/.test(text) ? "warn" : "");
+  }
+}
+$("go").onclick = () => {
+  const root = "ctx/" + $("imei").value.trim();
+  put("conn", "connecting..."); $("conn").className = "dim";
+  new Mqtt($("url").value.trim(), onMsg, (s) => { put("conn", s); $("conn").className = s === "connected" ? "ok" : "bad"; })
+    .open([root + "/status", root + "/telemetry", root + "/events", root + "/cmd/resp"]);
+};
+const q = new URLSearchParams(location.search);
+if (q.get("url")) $("url").value = q.get("url");
+if (q.get("imei")) $("imei").value = q.get("imei");
+if (q.get("auto")) $("go").click();
+/* test hook (tests/system/test_dashboard.py): ?report=<url>&after=<ms> posts the page's HTML to that address after a delay */
+if (q.get("report")) setTimeout(() => fetch(q.get("report"), { method: "POST", body: document.documentElement.outerHTML }).catch(() => {}), +(q.get("after") || 6000));
+</script>
+</body>
+</html>

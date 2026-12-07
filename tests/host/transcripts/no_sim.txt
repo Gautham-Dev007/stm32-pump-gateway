@@ -1,0 +1,32 @@
+# No SIM card (+CME ERROR: 10): waiting does not help, so the modem does not reset or power-cycle.
+% apn internet
+% timing sim_wait 4000
+~ 4000
+> AT
+< OK
+> ATE0
+< OK
+> AT+CMEE=1
+< OK
+> AT+IFC=2,2
+< OK
+> AT+GSN
+< 866000000000017
+< OK
+> AT+CGMR
+< X1
+< OK
+> AT+CPIN?
+< +CME ERROR: 10
+> AT+CPIN?
+< +CME ERROR: 10
+> AT+CPIN?
+< +CME ERROR: 10
+> AT+CPIN?
+< +CME ERROR: 10
+> AT+CPIN?
+< +CME ERROR: 10
+~ 100
+= back-off
+? failure=no SIM card
+? resets=0

@@ -1,0 +1,361 @@
+// Derived from Renode's platforms/cpus/stm32g0.repl
+// Copyright (c) Antmicro, MIT License (licenses/MIT.txt)
+
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x80000  // G0B1RE: 512 KB
+
+ram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x24000  // G0B1: 144 KB
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 64000000  // HCLK = 64 MHz (CubeMX clock tree)
+    IRQ -> cpu@0
+
+// G0-specific EXTI (renode/models/STM32G0B1_EXTI.cs) replaces the stock F4-style model.
+// Outputs are numbered by EXTI line; GPIO inputs are port*16+pin (see the model's header).
+exti: IRQControllers.STM32G0B1_EXTI @ sysbus 0x40021800
+    [0, 1] -> nvicInput5@[0, 1]
+    [2, 3] -> nvicInput6@[0, 1]
+    [4-15] -> nvicInput7@[0-11]
+    [23] -> nvic@[23]
+    [32, 33] -> nvicInput8@[0, 1]
+    [17, 18] -> nvicInput12@[0, 1]
+nvicInput8: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@8
+
+nvicInput10: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@10
+
+nvicInput11: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 9
+    -> nvic@11
+
+nvicInput12: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@12
+
+nvicInput5: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@5
+
+nvicInput6: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@6
+
+nvicInput7: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 12
+    -> nvic@7
+
+nvicInput29: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 4
+    -> nvic@29
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m0"
+    nvic: nvic
+
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 64000000  // PCLK
+    IRQ -> nvic@27
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 64000000  // PCLK
+    IRQ -> nvic@28
+
+usart3: UART.STM32F7_USART @ sysbus 0x40004800
+    frequency: 64000000  // PCLK
+    IRQ -> nvicInput29@0
+
+usart4: UART.STM32F7_USART @ sysbus 0x40004C00
+    frequency: 64000000  // PCLK
+    IRQ -> nvicInput29@1
+
+usart5: UART.STM32F7_USART @ sysbus 0x40005000
+    frequency: 64000000  // PCLK
+    IRQ -> nvicInput29@2
+
+usart6: UART.STM32F7_USART @ sysbus 0x40013C00
+    frequency: 64000000  // PCLK
+    IRQ -> nvicInput29@3
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x50000000, +0x400>
+    modeResetValue: 0xEBFFFFFF
+    pullUpPullDownResetValue: 0x24000000
+    numberOfAFs: 8
+    invertedAFPins: [[7, 2]]
+    [0-15] -> exti@[0-15]  // EXTI input = port*16 + pin
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x50000400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    invertedAFPins: [[0, 2], [1, 2], [6, 2], [7, 2], [13, 2], [14, 2], [15, 2]]
+    [0-15] -> exti@[16-31]  // EXTI input = port*16 + pin
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x50000800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[32-47]  // EXTI input = port*16 + pin
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x50000C00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    invertedAFPins: [[2, 2], [3, 2]]
+    [0-15] -> exti@[48-63]  // EXTI input = port*16 + pin
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x50001000, +0x400>
+    modeResetValue:0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[64-79]  // EXTI input = port*16 + pin
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x50001400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[80-95]  // EXTI input = port*16 + pin
+
+i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400
+    EventInterrupt -> exti@119  // direct input for EXTI line 23
+
+i2c2: I2C.STM32F7_I2C @ sysbus 0x40005800
+    EventInterrupt -> exti@118  // direct input for EXTI line 22
+
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    series: STM32Series.G0
+    IRQ -> nvic@25
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    series: STM32Series.G0
+    IRQ -> nvic@26
+
+spi3: SPI.STM32SPI @ sysbus 0x40003C00
+    series: STM32Series.G0
+    IRQ -> nvic@26
+
+timer1: Timers.STM32_Timer @ sysbus 0x40012C00
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    [BreakInterrupt, UpdateInterrupt, TriggerInterrupt, CommutationInterrupt] -> nvic@[13, 13, 13, 13]
+    CaptureCompareInterrupt -> nvic@14
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFFFFFF
+    -> nvic@15
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@16
+
+timer4: Timers.STM32_Timer @ sysbus 0x40000800
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@16
+
+// TIM6/TIM7: basic timers with a TRGO output (renode/models/STM32G0_BasicTimer.cs).
+// TIM6 TRGO paces the ADC: ADC trigger input 5 = EXTSEL 101 = LL_ADC_REG_TRIG_EXT_TIM6_TRGO.
+timer6: Timers.STM32G0_BasicTimer @ sysbus 0x40001000
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    IRQ -> nvic@17
+    TRGO -> adc@5
+
+timer7: Timers.STM32G0_BasicTimer @ sysbus 0x40001400
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    IRQ -> nvic@18
+
+timer14: Timers.STM32_Timer @ sysbus 0x40002000
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@19
+
+timer15: Timers.STM32_Timer @ sysbus 0x40014000
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@20
+
+timer16: Timers.STM32_Timer @ sysbus 0x40014400
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@21
+
+timer17: Timers.STM32_Timer @ sysbus 0x40014800
+    frequency: 64000000  // TIMPCLK = 64 MHz
+    initialLimit: 0xFFFF
+    -> nvic@22
+
+fdcan1: CAN.STMCAN @ sysbus <0x40006400, +0x400>
+fdcan2: CAN.STMCAN @ sysbus <0x40006800, +0x400>
+
+rtc: Timers.STM32F4_RTC @ sysbus 0x40002800
+    AlarmIRQ -> exti@115  // direct input for EXTI line 19
+
+// G0B1 RCC (renode/models/STM32G0B1_RCC.cs) replaces the stock Python stub.
+rcc: Miscellaneous.STM32G0B1_RCC @ sysbus 0x40021000
+    expectedSysclkHz: 64000000
+
+// DMA1/DMA2: renode/models/STM32G0B1_DMA.cs (stock model with the CCR.EN read-back fix).
+dma1: DMA.STM32G0B1_DMA @ sysbus 0x40020000
+    numberOfChannels: 7
+    0 -> nvic@9
+    [1, 2] -> nvicInput10@[0, 1]
+    [3-6] -> nvicInput11@[0-3]
+
+dma2: DMA.STM32G0B1_DMA @ sysbus 0x40020400
+    numberOfChannels: 5
+    [0-4] -> nvicInput11@[4-8]
+
+// G0B1 ADC (renode/models/STM32G0B1_ADC.cs) replaces the stock model. DMA requests go through
+// DMAMUX with request ID 5 (LL_DMAMUX_REQ_ADC1). Clocks follow the CubeMX tree (PCLK 64 MHz).
+adc: Analog.STM32G0B1_ADC @ sysbus 0x40012400
+    dma: dmamux
+    dmaRequestId: 5
+    pclkHz: 64000000
+    asyncClockHz: 64000000
+    vdda: 3.3
+    IRQ -> nvic@12
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000
+    frequency: 32000
+
+flash_ctrl: MTD.STM32F4_FlashController @ sysbus 0x40022000
+    flash: flash
+
+// Alternate function mapping connections. For more details see `stm32l071.repl`.
+timer1:
+    0 -> gpioPortA#07@2 | gpioPortA#08@2 | gpioPortB#13@2 | gpioPortD#02@2
+    1 -> gpioPortA#09@2 | gpioPortB#00@2 | gpioPortB#03@1 | gpioPortB#14@2 | gpioPortD#03@2
+    2 -> gpioPortA#10@2 | gpioPortB#01@2 | gpioPortB#06@1 | gpioPortB#15@2
+    3 -> gpioPortA#11@2
+
+timer2:
+    0 -> gpioPortA#00@2 | gpioPortA#05@2 | gpioPortA#15@2
+    1 -> gpioPortA#01@2 | gpioPortB#03@2
+    2 -> gpioPortA#02@2 | gpioPortB#10@2 | gpioPortC#06@2
+    3 -> gpioPortA#03@2 | gpioPortB#11@2 | gpioPortC#07@2
+
+timer3:
+    0 -> gpioPortA#06@1 | gpioPortB#04@1 | gpioPortC#06@1
+    1 -> gpioPortA#07@1 | gpioPortB#05@1 | gpioPortC#07@1
+    2 -> gpioPortB#00@1
+    3 -> gpioPortB#01@1
+
+timer14:
+    0 -> gpioPortA#04@4 | gpioPortA#07@4 | gpioPortB#01@0 | gpioPortF#00@2
+
+timer16:
+    0 -> gpioPortA#06@5 | gpioPortB#06@2 | gpioPortB#08@2 | gpioPortD#00@2
+
+timer17:
+    0 -> gpioPortA#07@5 | gpioPortB#07@2 | gpioPortB#09@2 | gpioPortD#01@2
+
+gpioPortA:
+    0 -> timer2@00
+    1 -> timer2@01
+    2 -> timer2@02
+    3 -> timer2@03
+    4 -> timer14@00
+    5 -> timer2@00
+    6 -> timer3@00 | timer16@00
+    7 -> timer1@00 | timer3@01 | timer14@00 | timer17@00
+    8 -> timer1@00
+    9 -> timer1@01
+    10 -> timer1@02
+    11 -> timer1@03
+    15 -> timer2@00 | lora@0   // PA15 = LORA_NSS
+
+gpioPortB:
+    0 -> timer1@01 | timer3@02
+    1 -> timer1@02 | timer3@03 | timer14@00
+    3 -> timer1@01 | timer2@01
+    4 -> timer3@00
+    5 -> timer3@01
+    6 -> timer1@02 | timer16@00 | eeprom@0   // PB6 = EE_WP
+    7 -> timer17@00
+    8 -> timer16@00
+    9 -> timer17@00
+    10 -> timer2@02
+    11 -> timer2@03
+    13 -> timer1@00 | contactors@0   // PB13 = RLY_MAIN
+    14 -> timer1@01 | contactors@1   // PB14 = RLY_STAR
+    15 -> timer1@02 | contactors@2   // PB15 = RLY_DELTA
+
+gpioPortC:
+    6 -> timer2@02 | timer3@00
+    7 -> timer2@03 | timer3@01
+    9 -> lora@1   // PC9 = LORA_NRESET
+
+gpioPortD:
+    0 -> timer16@00 | modem@0   // PD0 = MDM_PWRKEY
+    1 -> timer17@00 | modem@1   // PD1 = MDM_RESET
+    2 -> timer1@00
+    3 -> timer1@01 | modem@2    // PD3 = MDM_PWR_EN
+    6 -> esp@0                  // PD6 = ESP_EN
+    8 -> esp@1                  // PD8 = ESP_BOOT (IO0)
+
+gpioPortF:
+    0 -> timer14@00
+
+sysbus:
+    init:
+        Tag <0x40002C00, 0x40002FFF> "WWDG"
+        Tag <0x40003000, 0x400033FF> "IWDG"
+        Tag <0x40005C00, 0x40005FFF> "USB "
+        Tag <0x40006C00, 0x40006FFF> "CRS"
+        Tag <0x40007000, 0x400073FF> "PWR"
+        Tag <0x40007400, 0x400077FF> "DAC"
+        Tag <0x40007800, 0x40007BFF> "CEC"
+        Tag <0x40010000, 0x400103FF> "SYSCFG"
+        Tag <0x40015800, 0x40015BFF> "DBG"
+        Tag <0x40022000, 0x400223FF> "FLASH_INTERFACE"
+        Tag <0x40023000, 0x400233FF> "CRC"
+
+// ---- additions for the G0B1 board ----
+
+// DMAMUX: 12 request-line channels (DMA1 ch1-7 + DMA2 ch1-5), 4 request generators.
+// Output n drives DMA channel n+1 (the G0 DMA model numbers its request inputs from 1).
+dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
+    numberOfInputRequestChannels: 128
+    numberOfOutputRequestChannels: 12
+    numberOfRequestGeneratorChannels: 4
+    [0-6] -> dma1@[1-7]
+    [7-11] -> dma2@[1-5]
+
+// PWR and SYSCFG: plain read-back storage. HAL waits for PWR_CR1.DBP to read back before
+// touching the RTC/backup domain; nothing else is modelled.
+pwr: Memory.MappedMemory @ sysbus 0x40007000
+    size: 0x400
+
+syscfg: Memory.MappedMemory @ sysbus 0x40010000
+    size: 0x400
+
+// Engineering bytes area holding ST's factory calibration words (TS_CAL1 @0x1FFF75A8,
+// VREFINT_CAL @0x1FFF75AA, TS_CAL2 @0x1FFF75CA). Values are written by renode/g0b1_board.resc.
+// Mapped as the whole aligned 1 KB page 0x1FFF7400-0x1FFF77FF (Renode needs page alignment).
+factory_cal: Memory.MappedMemory @ sysbus 0x1FFF7400
+    size: 0x400
+
+// Settings EEPROM: 24C64-class, I2C1 address 0x50, 16-bit word address, 32-byte pages.
+// renode/models/AT24C64_WP.cs: adds the WP pin and real page-wrap behaviour (GenericI2cEeprom has neither).
+eeprom: Memory.AT24C64_WP @ i2c1 0x50
+
+// Pump starter contactors: gate the line-current ADC inputs by RLY_MAIN (renode/models/PumpContactors.cs).
+contactors: Miscellaneous.PumpContactors @ gpioPortB
+    adc: adc
+
+// SX1262 LoRa radio on SPI1: NSS = PA15, NRESET = PC9, BUSY -> PC7, DIO1 -> PC8.
+lora: Miscellaneous.SX1262 @ spi1
+    Busy -> gpioPortC@7
+    DIO1 -> gpioPortC@8
+
+// EC200U power pins: PWRKEY / RESET_N / VBAT enable in, STATUS out (renode/models/EC200UPower.cs).
+modem: Miscellaneous.EC200UPower @ gpioPortD
+    Status -> gpioPortD@5
+
+// ESP32 enable pins: EN (PD6) and IO0 (PD8) in (renode/models/ESP32Pins.cs).
+esp: Miscellaneous.ESP32Pins @ gpioPortD
